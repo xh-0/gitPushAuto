@@ -72,6 +72,27 @@ class MessageTests(unittest.TestCase):
 
 
 class DesktopMatchTests(unittest.TestCase):
+    def test_worker_thread_initializes_com(self) -> None:
+        import threading
+
+        import comtypes.client
+
+        from gitpushauto.desktop import _com_apartment
+
+        errors: list[BaseException] = []
+
+        def run() -> None:
+            try:
+                with _com_apartment():
+                    comtypes.client.CreateObject("{ff48dba4-60ef-4201-aa87-54103eef594e}")
+            except BaseException as exc:
+                errors.append(exc)
+
+        thread = threading.Thread(target=run)
+        thread.start()
+        thread.join()
+        self.assertEqual(errors, [])
+
     def test_commit_fields(self) -> None:
         self.assertEqual(classify_control("ComboBox", "__autocompleting-text-input", "Commit summary"), "summary")
         self.assertEqual(classify_control("ComboBox", "commit-message-description", "Commit description"), "description")

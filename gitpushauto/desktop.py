@@ -6,6 +6,7 @@ import ctypes
 import os
 import sys
 import time
+from contextlib import contextmanager
 from ctypes import wintypes
 from dataclasses import dataclass
 
@@ -22,6 +23,69 @@ PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 class FillResult:
     ok: bool
     message: str
+
+
+@dataclass
+class DesktopSelection:
+    repo_name: str
+    branch: str
+
+
+@contextmanager
+def _com_apartment():
+    """UI Automation 要求当前线程先调用 CoInitialize。新线程不会继承主线程的初始化。"""
+    import pythoncom
+
+    pythoncom.CoInitialize()
+    try:
+        yield
+    finally:
+        pythoncom.CoUninitialize()
+
+
+def read_desktop_selection() -> DesktopSelection:
+    """读取 GitHub Desktop 工具栏上的当前仓库名和分支，不把窗口抢到前台。"""
+    prepare_runtime()
+    _bind_win32()
+    hwnd = _find_main_window()
+    if ctypes.windll.user32.IsIconic(hwnd):
+        raise RuntimeError("GitHub Desktop 最小化了。先打开它，再同步当前仓库。")
+    with _com_apartment():
+        return _read_toolbar(hwnd)
+
+
+def _read_toolbar(hwnd: int) -> DesktopSelection:
+    from pywinauto import Application
+
+    from gitpushauto.locate import parse_toolbar_name
+
+    app = Application(backend="uia").connect(handle=hwnd)
+    window = app.window(handle=hwnd)
+    repo_name = ""
+    branch = ""
+    for _attempt in range(6):
+        try:
+            buttons = window.descendants(control_type="Button")
+        except Exception as exc:
+            raise RuntimeError(f"读取 GitHub Desktop 界面失败：{exc}") from exc
+        for button in buttons:
+            try:
+                parsed = parse_toolbar_name(button.window_text() or "")
+            except Exception:
+                continue
+            if not parsed:
+                continue
+            kind, value = parsed
+            if kind == "repo":
+                repo_name = value
+            elif kind == "branch":
+                branch = value
+        if repo_name and branch:
+            return DesktopSelection(repo_name, branch)
+        time.sleep(0.35)
+    if repo_name or branch:
+        return DesktopSelection(repo_name, branch)
+    raise RuntimeError("没有读到 GitHub Desktop 当前的仓库。请先打开它并停在要提交的项目。")
 
 
 def classify_control(control_type: str, automation_id: str, name: str) -> str | None:
@@ -57,14 +121,8 @@ def fill_github_desktop(summary: str, description: str) -> FillResult:
     try:
         hwnd = _find_main_window()
         _bring_forward(hwnd)
-        summary_box, description_box = _find_fields(hwnd)
-        _paste(summary_box, summary)
-        time.sleep(0.15)
-        _paste(description_box, description)
-        written = _read_value(summary_box).strip()
-        if written and written != summary.strip():
-            return FillResult(False, "已尝试写入，但 Summary 里的内容和标题不一致，请看一眼 GitHub Desktop。")
-        return FillResult(True, "已写入 GitHub Desktop。请确认 Summary 和 Description 后，再点 Commit。")
+        with _com_apartment():
+            return _write_commit_form(hwnd, summary, description)
     except RuntimeError as exc:
         return FillResult(False, str(exc))
     finally:
@@ -74,6 +132,17 @@ def fill_github_desktop(summary: str, description: str) -> FillResult:
                 _set_clipboard(previous)
             except RuntimeError:
                 pass
+
+
+def _write_commit_form(hwnd: int, summary: str, description: str) -> FillResult:
+    summary_box, description_box = _find_fields(hwnd)
+    _paste(summary_box, summary)
+    time.sleep(0.15)
+    _paste(description_box, description)
+    written = _read_value(summary_box).strip()
+    if written and written != summary.strip():
+        return FillResult(False, "已尝试写入，但 Summary 里的内容和标题不一致，请看一眼 GitHub Desktop。")
+    return FillResult(True, "已写入 GitHub Desktop。请确认 Summary 和 Description 后，再点 Commit。")
 
 
 def _find_fields(hwnd: int):
