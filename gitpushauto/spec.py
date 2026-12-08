@@ -29,12 +29,12 @@ SCOPE_RE = re.compile(r"^[a-z0-9.\-\u4e00-\u9fff]+$")
 HEADER_LIMIT = 50
 
 SYSTEM_PROMPT = """你是 Git 提交说明生成器。只输出一个 JSON 对象，不要 Markdown。
-{"type":"feat","scope":"user","subject":"添加用户登录","body":"","breaking":false}
+{"type":"feat","scope":"","subject":"添加用户登录","body":"新增登录页，提交账号后进入首页。","breaking":false}
 
 type 只能是 feat、fix、docs、style、refactor、perf、test、build、ci、chore、revert。
-scope 是模块英文短名，不确定就用空字符串。不要写文件路径。
+scope 必须是空字符串。标题不要带括号，也不要写模块名。
 subject 用中文祈使句、现在时，不加句号，不要带 type 前缀。
-body 说明原因或影响，没有就用空字符串。不要罗列文件路径，不要编造工单号。
+body 用一两句中文写清这次具体改了什么，例如改了哪块界面、哪段逻辑或哪句文案。不要只写「调整页面结构与样式」。不要罗列文件路径，不要编造工单号。
 普通界面和布局调整用 refactor，不要用 perf。
 perf 只用于性能。style 只用于不改变行为的格式。
 build 用于依赖和构建配置。ci 用于流水线。chore 用于其他杂项。

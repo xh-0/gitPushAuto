@@ -9,7 +9,7 @@ import urllib.request
 
 from gitpushauto.generate import Suggestion
 from gitpushauto.gitutil import FileChange
-from gitpushauto.spec import SYSTEM_PROMPT, TYPES, clean_subject, sanitize_scope
+from gitpushauto.spec import SYSTEM_PROMPT, TYPES, clean_subject
 
 
 def generate_with_ai(
@@ -108,7 +108,6 @@ def _parse(content: str) -> Suggestion:
     subject = clean_subject(str(obj.get("subject") or ""))
     if not subject:
         raise RuntimeError("AI 没有写出标题。")
-    scope = sanitize_scope(str(obj.get("scope") or ""))
     body = str(obj.get("body") or "").strip()
     breaking = bool(obj.get("breaking"))
-    return Suggestion(type_, scope, subject, body, breaking)
+    return Suggestion(type_, "", subject, body, breaking)

@@ -173,47 +173,43 @@ def file_role(path: str) -> str:
 def suggest(files: list[FileChange], diff: str, branch: str) -> Suggestion:
     usable = [item for item in files if file_role(item.path) != "secret"]
     if not usable:
-        return Suggestion("chore", "", "更新仓库文件", "")
+        return _plain("chore", "更新仓库文件", "更新了仓库里的文件。")
 
     roles = [file_role(item.path) for item in usable]
     if _same(roles, "doc"):
-        return _single_kind("docs", usable, "更新说明文档", "readme")
+        return _single_kind("docs", usable, "更新说明文档")
     if _same(roles, "test"):
-        scope, noun = _scope_noun(usable)
-        return Suggestion("test", scope, _subject("test", noun), "")
+        _scope, noun = _scope_noun(usable)
+        return _plain("test", _subject("test", noun))
     if _same(roles, "ci"):
-        return Suggestion("ci", "", "更新持续集成配置", "")
+        return _plain("ci", "更新持续集成配置", "更新了持续集成配置。")
     if _same(roles, "build"):
         names = {item.path.rsplit("/", 1)[-1].lower() for item in usable}
         if names & {"vite.config.ts", "vite.config.js", "vite.config.mjs", "vue.config.js", "webpack.config.js", "tsconfig.json"}:
             subject = "更新构建配置"
+            body = "更新了构建配置。"
         else:
             subject = "更新构建依赖"
-        return Suggestion("build", "", subject, "")
+            body = "更新了构建依赖。"
+        return _plain("build", subject, body)
     if _same(roles, "asset"):
-        return Suggestion("chore", "", "更新静态资源", "")
+        return _plain("chore", "更新静态资源", "更新了图片或其他静态资源。")
     if _same(roles, "config"):
         names = {item.path.rsplit("/", 1)[-1].lower() for item in usable}
         subject = "更新页面配置" if names == {"pages.json"} else "更新应用配置"
-        return Suggestion("chore", "", subject, "")
+        return _plain("chore", subject)
 
     source = [item for item in usable if file_role(item.path) == "source"]
     primary = source or usable
-    scope, noun = _scope_noun(primary)
+    _scope, noun = _scope_noun(primary)
     layout = _layout(diff)
     css_only = bool(source) and all(_ext(item.path) in {"css", "scss", "less", "sass"} for item in source)
     deleted = bool(source) and all(item.kind == "D" for item in source)
     whitespace = _whitespace_only(diff)
     chosen = _choose_type(usable, source, diff, branch, whitespace, deleted)
     subject = _subject(chosen, noun, layout=layout, css_only=css_only, deleted=deleted)
-    body = ""
-    if chosen == "style" or whitespace:
-        body = "仅调整格式，不改变行为。"
-    elif chosen == "refactor" and layout:
-        body = "调整页面结构与样式。"
-    elif chosen == "refactor" and css_only:
-        body = "调整样式表现。"
-    return Suggestion(chosen, "" if len(_scopes(primary)) != 1 else scope, subject, body)
+    body = _describe(diff, noun, chosen, layout=layout, css_only=css_only, deleted=deleted, whitespace=whitespace)
+    return Suggestion(chosen, "", subject, body)
 
 
 def _choose_type(files: list[FileChange], source: list[FileChange], diff: str, branch: str, whitespace: bool, deleted: bool) -> str:
@@ -303,12 +299,16 @@ def _subject(type_: str, noun: str, layout: bool = False, css_only: bool = False
     return f"调整{noun}"
 
 
-def _single_kind(type_: str, files: list[FileChange], fallback: str, fallback_scope: str) -> Suggestion:
-    scope, noun = _scope_noun(files)
+def _plain(type_: str, subject: str, body: str = "") -> Suggestion:
+    return Suggestion(type_, "", subject, body or f"{subject}。")
+
+
+def _single_kind(type_: str, files: list[FileChange], fallback: str) -> Suggestion:
+    _scope, noun = _scope_noun(files)
     if len(files) == 1 and files[0].path.lower().rsplit("/", 1)[-1] in {"readme.md", "readme"}:
-        scope = scope or fallback_scope
         noun = "说明文档"
-    return Suggestion(type_, scope, _subject(type_, noun) if noun else fallback, "")
+    subject = _subject(type_, noun) if noun else fallback
+    return _plain(type_, subject, f"{subject}。")
 
 
 def _scope_noun(files: list[FileChange]) -> tuple[str, str]:
@@ -322,15 +322,6 @@ def _scope_noun(files: list[FileChange]) -> tuple[str, str]:
             nouns.append(noun)
     scope = scopes[0] if len(scopes) == 1 else ""
     return scope, _join(nouns)
-
-
-def _scopes(files: list[FileChange]) -> list[str]:
-    found: list[str] = []
-    for item in files:
-        scope, _noun = scope_and_noun(item.path)
-        if scope and scope not in found:
-            found.append(scope)
-    return found
 
 
 def _join(nouns: list[str]) -> str:
@@ -447,6 +438,165 @@ def _layout(diff: str) -> bool:
     template = len(re.findall(r"<view|<text|<image|<div|<template|class=", diff))
     script = len(re.findall(r"\b(function|const|let|import|return|async|export)\b", diff))
     return template >= 3 and template > script * 2
+
+
+CLASS_BITS = {
+    "button": "按钮",
+    "card": "卡片",
+    "chart": "图表",
+    "content": "内容区",
+    "dialog": "弹窗",
+    "empty": "空状态",
+    "filter": "筛选",
+    "footer": "底部",
+    "form": "表单",
+    "header": "头部",
+    "icon": "图标",
+    "image": "图片",
+    "img": "图片",
+    "item": "条目",
+    "list": "列表",
+    "main": "主内容",
+    "menu": "菜单",
+    "modal": "弹窗",
+    "nav": "导航",
+    "panel": "面板",
+    "search": "搜索",
+    "status": "状态",
+    "tab": "标签页",
+    "table": "表格",
+    "thumb": "缩略图",
+    "title": "标题",
+    "toolbar": "工具栏",
+}
+
+
+def _describe(
+    diff: str,
+    noun: str,
+    type_: str,
+    layout: bool,
+    css_only: bool,
+    deleted: bool,
+    whitespace: bool,
+) -> str:
+    noun = noun or "相关代码"
+    if whitespace:
+        return "只调整了空格和格式，功能没有变化。"
+    added, removed = _diff_lines(diff)
+    if deleted:
+        lead = f"移除了{noun}。"
+    elif type_ == "feat":
+        lead = f"新增了{noun}。"
+    elif type_ == "fix":
+        lead = f"修复了{noun}相关的问题。"
+    elif type_ == "perf":
+        lead = f"优化了{noun}的性能。"
+    elif layout:
+        lead = f"调整了{noun}的页面结构。"
+    elif css_only:
+        lead = f"调整了{noun}的样式。"
+    elif type_ == "style":
+        lead = "只调整了代码格式，行为没有变化。"
+    else:
+        lead = f"调整了{noun}。"
+
+    details: list[str] = []
+    added_bits = _class_bits(added)
+    removed_bits = _class_bits(removed)
+    fresh = [item for item in added_bits if item not in removed_bits]
+    if "缩略图" in fresh and "图片" in fresh:
+        fresh = [item for item in fresh if item != "图片"]
+    if fresh and (layout or css_only or type_ == "feat"):
+        details.append(f"补充了{_join_cn(fresh[:4])}。")
+    added_text = [item for item in _chinese_bits(added) if item not in _chinese_bits(removed)]
+    removed_text = [item for item in _chinese_bits(removed) if item not in _chinese_bits(added)]
+    if removed_text and added_text:
+        details.append(f"文案由「{removed_text[0]}」改为「{added_text[0]}」。")
+    elif added_text:
+        details.append("补充了文案" + "、".join(f"「{item}」" for item in added_text[:3]) + "。")
+    elif removed_text:
+        details.append("去掉了文案" + "、".join(f"「{item}」" for item in removed_text[:3]) + "。")
+    new_funcs = [item for item in _func_names(added) if item not in _func_names(removed)]
+    if new_funcs and not layout:
+        details.append("新增了 " + "、".join(new_funcs[:3]) + "。")
+    if css_only:
+        props = _style_props(added)
+        if props:
+            details.append("改动包括 " + "、".join(props[:4]) + "。")
+    if not added and not removed and not details:
+        return lead
+    return lead + "".join(details)
+
+
+def _diff_lines(diff: str) -> tuple[list[str], list[str]]:
+    added: list[str] = []
+    removed: list[str] = []
+    for line in diff.splitlines():
+        if line.startswith(("+++", "---", "@@", "diff ", "index ")):
+            continue
+        if line.startswith("+"):
+            added.append(line[1:].strip())
+        elif line.startswith("-"):
+            removed.append(line[1:].strip())
+    return added, removed
+
+
+def _class_bits(lines: list[str]) -> list[str]:
+    found: list[str] = []
+    for line in lines:
+        for raw in re.findall(r'class="([^"]+)"', line):
+            for bit in re.split(r"[^A-Za-z]+", raw):
+                label = CLASS_BITS.get(bit.lower())
+                if label and label not in found:
+                    found.append(label)
+    return found
+
+
+def _chinese_bits(lines: list[str]) -> list[str]:
+    found: list[str] = []
+    for line in lines:
+        for match in re.findall(r"[\u4e00-\u9fff]{2,12}", line):
+            if match not in found:
+                found.append(match)
+    return found
+
+
+def _func_names(lines: list[str]) -> list[str]:
+    found: list[str] = []
+    pattern = re.compile(r"\b(?:function|const|let)\s+([A-Za-z][A-Za-z0-9_]{2,})")
+    for line in lines:
+        for name in pattern.findall(line):
+            if name not in found:
+                found.append(name)
+    return found
+
+
+def _style_props(lines: list[str]) -> list[str]:
+    names = {
+        "background": "背景",
+        "color": "颜色",
+        "display": "布局方式",
+        "font-size": "字号",
+        "height": "高度",
+        "margin": "外边距",
+        "padding": "内边距",
+        "width": "宽度",
+    }
+    found: list[str] = []
+    for line in lines:
+        for key, label in names.items():
+            if re.search(rf"\b{key}\b", line, re.I) and label not in found:
+                found.append(label)
+    return found
+
+
+def _join_cn(items: list[str]) -> str:
+    if len(items) <= 1:
+        return items[0] if items else ""
+    if len(items) == 2:
+        return f"{items[0]}和{items[1]}"
+    return "、".join(items[:-1]) + "和" + items[-1]
 
 
 def _whitespace_only(diff: str) -> bool:

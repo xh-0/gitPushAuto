@@ -26,14 +26,24 @@ LAYOUT = """
 class MessageTests(unittest.TestCase):
     def test_device_layout(self) -> None:
         item = suggest([change("src/pages/device/list.vue")], LAYOUT, "ott-link-uni")
-        self.assertEqual(item.summary, "refactor(device): 调整设备列表布局")
-        self.assertEqual(item.body, "调整页面结构与样式。")
+        self.assertEqual(item.summary, "refactor: 调整设备列表布局")
+        self.assertNotIn("(", item.summary)
+        self.assertIn("页面结构", item.body)
+        self.assertIn("缩略图", item.body)
         self.assertTrue(is_valid_header(item.summary))
         self.assertLessEqual(len(item.summary), 50)
 
+    def test_body_records_copy_change(self) -> None:
+        diff = "- <text>设备列表</text>\n+ <text>我的设备</text>\n"
+        item = suggest([change("src/pages/device/list.vue")], diff, "main")
+        self.assertNotIn("(", item.summary)
+        self.assertIn("「设备列表」", item.body)
+        self.assertIn("「我的设备」", item.body)
+
     def test_new_login_page(self) -> None:
         item = suggest([change("src/pages/login/index.vue", "U")], "", "ott-link-uni")
-        self.assertEqual(item.summary, "feat(login): 添加登录页")
+        self.assertEqual(item.summary, "feat: 添加登录页")
+        self.assertIn("登录页", item.body)
 
     def test_home_and_device_stay_without_scope(self) -> None:
         files = [change("src/pages/device/list.vue"), change("src/pages/index/index.vue")]
@@ -43,7 +53,7 @@ class MessageTests(unittest.TestCase):
         self.assertTrue(is_valid_header(item.summary))
 
     def test_readme_package_asset_and_ci(self) -> None:
-        self.assertEqual(suggest([change("README.md")], "", "main").summary, "docs(readme): 更新说明文档")
+        self.assertEqual(suggest([change("README.md")], "", "main").summary, "docs: 更新说明文档")
         self.assertEqual(suggest([change("package.json")], "", "main").summary, "build: 更新构建依赖")
         self.assertEqual(suggest([change("src/static/icon.png")], "", "main").summary, "chore: 更新静态资源")
         self.assertEqual(
@@ -53,7 +63,8 @@ class MessageTests(unittest.TestCase):
 
     def test_login_spec_and_whitespace(self) -> None:
         item = suggest([change("src/auth/login.spec.ts")], "", "main")
-        self.assertEqual(item.summary, "test(auth): 补充登录测试")
+        self.assertEqual(item.summary, "test: 补充登录测试")
+        self.assertIn("登录测试", item.body)
         diff = "--- a/src/utils/format.js\n+++ b/src/utils/format.js\n-const a=1;\n+const a = 1;\n"
         styled = suggest([change("src/utils/format.js")], diff, "main")
         self.assertTrue(styled.summary.startswith("style"))

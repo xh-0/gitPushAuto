@@ -294,7 +294,7 @@ class App(tk.Tk):
         summary = ttk.Entry(form_pad, textvariable=self.summary_var)
         summary.pack(fill="x")
         self.summary_var.trace_add("write", lambda *_args: self._on_summary_edited())
-        tk.Label(form_pad, text="类型(范围): 描述，祈使句，不加句号", bg=CARD, fg=MUTED, font=("Microsoft YaHei UI", 9)).pack(anchor="w", pady=(3, 0))
+        tk.Label(form_pad, text="类型: 描述，祈使句，不加句号", bg=CARD, fg=MUTED, font=("Microsoft YaHei UI", 9)).pack(anchor="w", pady=(3, 0))
 
         self._form_label(form_pad, "正文").pack(anchor="w", pady=(10, 4))
         self.body = tk.Text(
